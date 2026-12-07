@@ -1,0 +1,51 @@
+services:
+    app:
+        container_name: everything-store-api-app
+        build:
+            context: .
+            dockerfile: .docker/app/Dockerfile.production
+        restart: unless-stopped
+        env_file: .env
+        environment:
+            TZ: "${APP_TIMEZONE:-UTC}"
+            DB_HOST: pgsql
+            DB_PORT: 5432
+        ports:
+            - "${APP_PORT:-8030}:8080"
+        networks:
+            - everything-store-api-network
+        depends_on:
+            pgsql:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/8080' || exit 1"]
+            interval: 15s
+            timeout: 5s
+            retries: 3
+            start_period: 60s
+
+    pgsql:
+        container_name: everything-store-api-postgres
+        image: postgres:17.6-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${DB_DATABASE}
+            POSTGRES_USER: ${DB_USERNAME}
+            POSTGRES_PASSWORD: ${DB_PASSWORD}
+            TZ: "${APP_TIMEZONE:-UTC}"
+        volumes:
+            - everything-store-api-postgres-data:/var/lib/postgresql/data
+        networks:
+            - everything-store-api-network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_DATABASE}"]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+networks:
+    everything-store-api-network:
+        driver: bridge
+
+volumes:
+    everything-store-api-postgres-data:

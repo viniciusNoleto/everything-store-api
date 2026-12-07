@@ -1,0 +1,65 @@
+services:
+    app:
+        container_name: everything-store-api-app
+        build:
+            context: .docker/app
+            dockerfile: Dockerfile
+            args:
+                UID: "${UID:-1000}"
+                GID: "${GID:-1000}"
+        restart: unless-stopped
+        tty: true
+        command: ["./mvnw", "spring-boot:run"]
+        env_file: .env
+        environment:
+            TZ: "${APP_TIMEZONE:-UTC}"
+            DB_HOST: pgsql
+            DB_PORT: 5432
+        ports:
+            - "${APP_PORT:-8030}:8080"
+        volumes:
+            - .:/app
+            - everything-store-api-maven:/home/app/.m2
+        networks:
+            - everything-store-api-network
+        depends_on:
+            pgsql:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/8080' || exit 1"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+            # Primeira subida baixa as dependências do Maven: dá tempo antes de contar falhas.
+            start_period: 300s
+            start_interval: 3s
+
+    pgsql:
+        container_name: everything-store-api-postgres
+        image: postgres:17.6-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${DB_DATABASE}
+            POSTGRES_USER: ${DB_USERNAME}
+            POSTGRES_PASSWORD: ${DB_PASSWORD}
+            TZ: "${APP_TIMEZONE:-UTC}"
+        ports:
+            - "${FORWARD_DB_PORT:-5470}:5432"
+        volumes:
+            - everything-store-api-postgres-data:/var/lib/postgresql/data
+            - ./.docker/pgsql/init:/docker-entrypoint-initdb.d
+        networks:
+            - everything-store-api-network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_DATABASE}"]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+networks:
+    everything-store-api-network:
+        driver: bridge
+
+volumes:
+    everything-store-api-postgres-data:
+    everything-store-api-maven:

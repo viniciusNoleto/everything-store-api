@@ -1,0 +1,19 @@
+# Imagem de produção: compila o jar numa etapa e roda só com o JRE.
+FROM eclipse-temurin:25-jdk AS build
+WORKDIR /build
+
+COPY mvnw pom.xml ./
+COPY .mvn .mvn
+RUN ./mvnw -q dependency:go-offline
+
+COPY src src
+RUN ./mvnw -q package -DskipTests && cp target/*.jar app.jar
+
+FROM eclipse-temurin:25-jre
+RUN useradd -r -u 10001 app
+USER app
+WORKDIR /app
+COPY --from=build /build/app.jar app.jar
+
+EXPOSE 8080
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]

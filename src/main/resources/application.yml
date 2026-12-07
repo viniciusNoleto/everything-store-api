@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: everything.store.api
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_DATABASE:everything_store}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    # O schema é das migrations (Flyway); o Hibernate só confere se as entidades batem com ele.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        # Coleções lazy (atributos, opções, variantes) carregam em lotes: um SELECT por nível, não um por item.
+        default_batch_fetch_size: 100
+  flyway:
+    locations: classpath:db/migration
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: always
+  mvc:
+    problemdetails:
+      enabled: false
+  web:
+    error:
+      include-message: never
+      include-stacktrace: never
+
+server:
+  port: ${SERVER_PORT:8080}
+
+app:
+  auth:
+    # Access token curto (header `Authorization: Bearer`) e refresh token longo (corpo do refresh/logout).
+    access-token-ttl-minutes: ${AUTH_ACCESS_TOKEN_TTL_MINUTES:15}
+    refresh-token-ttl-days: ${AUTH_REFRESH_TOKEN_TTL_DAYS:30}
+  seed:
+    # Conta admin criada na subida quando as três variáveis estão definidas (idempotente).
+    admin:
+      name: ${SEED_ADMIN_NAME:}
+      email: ${SEED_ADMIN_EMAIL:}
+      password: ${SEED_ADMIN_PASSWORD:}

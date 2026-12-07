@@ -1,10 +1,8 @@
 package noleto.vinicius.a.everything.store.api;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class ApplicationTests {
+class ApplicationTests extends IntegrationTest {
 
 	@Test
 	void contextLoads() {
