@@ -17,6 +17,9 @@ services:
             DB_PORT: 5432
         ports:
             - "${APP_PORT:-8030}:8080"
+        # O PSP Pix (mocked-payment-gateway) roda em outro compose, publicado no host.
+        extra_hosts:
+            - host.docker.internal:host-gateway
         volumes:
             - .:/app
             - everything-store-api-maven:/home/app/.m2

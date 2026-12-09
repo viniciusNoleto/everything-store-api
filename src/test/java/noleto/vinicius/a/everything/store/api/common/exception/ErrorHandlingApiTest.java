@@ -105,14 +105,13 @@ class ErrorHandlingApiTest extends IntegrationTest {
     void invalidItemOfAListBodyAnswers422WithIndexAndField() throws Exception {
         perform(post("/api/test-errors/variants"), null, """
             [
-              {"sku": "OK-1", "price": 10, "stock": 1},
-              {"sku": "", "price": -1, "stock": 1}
+              {"price": 10, "stock": 1},
+              {"price": -1, "stock": 1}
             ]
             """)
             .andExpect(status().isUnprocessableContent())
-            .andExpect(jsonPath("$.errors['variants[1].sku']").exists())
             .andExpect(jsonPath("$.errors['variants[1].price']").exists())
-            .andExpect(jsonPath("$.errors['variants[0].sku']").doesNotExist());
+            .andExpect(jsonPath("$.errors['variants[0].price']").doesNotExist());
     }
 
     @Test

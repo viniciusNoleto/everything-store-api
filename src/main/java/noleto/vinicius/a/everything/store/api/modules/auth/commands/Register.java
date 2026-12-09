@@ -2,7 +2,7 @@ package noleto.vinicius.a.everything.store.api.modules.auth.commands;
 
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedToken;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.RegisterRequest;
-import noleto.vinicius.a.everything.store.api.modules.auth.dto.SessionResponse;
+import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedSession;
 import noleto.vinicius.a.everything.store.api.common.exception.ApiException;
 import noleto.vinicius.a.everything.store.api.modules.user.User;
 import noleto.vinicius.a.everything.store.api.modules.user.UserRepository;
@@ -29,7 +29,7 @@ public class Register {
     private final CreateRefreshToken createRefreshToken;
 
     @Transactional
-    public SessionResponse handle(RegisterRequest request) {
+    public IssuedSession handle(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
 
         if (users.existsByEmail(email)) {
@@ -41,6 +41,6 @@ public class Register {
         IssuedToken refreshToken = createRefreshToken.handle(user.getId());
         IssuedToken accessToken = createAccessToken.handle(user.getId(), refreshToken.familyId());
 
-        return SessionResponse.of(user, accessToken, refreshToken);
+        return IssuedSession.of(user, accessToken, refreshToken);
     }
 }

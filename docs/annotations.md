@@ -643,7 +643,7 @@ public class PageController {
 
 // Curingas e regex na rota
 @GetMapping("/files/**")                               // /files/a, /files/a/b/c.png...
-@GetMapping("/sku/{sku:[A-Z0-9-]+}")                   // só casa se o SKU bater com a regex; senão 404
+@GetMapping("/codes/{code:[A-Z0-9-]+}")               // só casa se o código bater com a regex; senão 404
 
 // params: escolhe o método pela query string
 @GetMapping(path = "/export", params = "format=csv")   // GET /export?format=csv
@@ -801,17 +801,17 @@ public void importCsv(@RequestParam MultipartFile file) { ... }
 public ProductResponse store(@Valid @RequestBody CreateProductRequest request)
 // POST sem corpo → 400; corpo com "name": "" → 422 com o erro do campo
 
-// Opcional (o do logout)
-@PostMapping("/logout")
-public void logout(@RequestBody(required = false) LogoutRequest request)
-// POST sem corpo → request == null; com {"refresh_token": "..."} → preenchido
+// Opcional
+@PostMapping("/search")
+public List<ProductSummaryResponse> search(@RequestBody(required = false) SearchRequest request)
+// POST sem corpo → request == null; com {"term": "..."} → preenchido
 
-// Corpo que é um array JSON: [{"sku": "A"}, {"sku": "B"}]
+// Corpo que é um array JSON: [{"price": 10, "stock": 1}, {"price": 12, "stock": 0}]
 @PostMapping("/{productId}/variants/bulk")
 public void bulk(@PathVariable Long productId, @RequestBody List<@Valid VariantRequest> variants)
 // Atenção: aqui a validação dos itens é a "method validation" do Spring 6.1+, que lança
 // HandlerMethodValidationException (não MethodArgumentNotValidException). O GlobalExceptionHandler trata as
-// duas com o mesmo formato: 422 com erros como "variants[1].sku" (parâmetro, índice do item e campo).
+// duas com o mesmo formato: 422 com erros como "variants[1].price" (parâmetro, índice do item e campo).
 
 // Corpo cru, sem desserializar
 @PostMapping("/webhook")
@@ -1163,7 +1163,6 @@ como `findByEmail` podem ser derivados do nome, e as anotações abaixo personal
   - `api/modules/product/ProductRepository.java` — `findWithVariantsById` e `findSummaries`, que usa
     `select new ...ProductSummaryResponse(...)` (*constructor expression*: projeta direto para um DTO), `group by`,
     `like ... escape '!'` e `countQuery` próprio para a paginação;
-  - `api/modules/product/ProductVariantRepository.java` — busca de variante pelo produto e checagem de SKUs repetidos;
   - `api/modules/auth/AccessTokenRepository.java` e `api/modules/auth/RefreshTokenRepository.java` — `select`, `update` e
     `delete` (estes dois últimos junto com `@Modifying`).
 
@@ -1294,7 +1293,7 @@ Optional<RefreshToken> findByTokenHashForUpdate(String tokenHash);
 
 // PESSIMISTIC_READ → SELECT ... FOR SHARE: outros também leem com FOR SHARE, ninguém altera
 @Lock(LockModeType.PESSIMISTIC_READ)
-Optional<ProductVariant> findBySku(String sku);
+Optional<ProductVariant> findById(UUID id);
 
 // Com limite de espera pelo lock (em ms); estourou → exceção em vez de esperar para sempre
 @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -1410,7 +1409,7 @@ public class Product { ... }
 @Table(
     name = "product_variants",
     schema = "catalog",                                                      // catalog.product_variants
-    uniqueConstraints = @UniqueConstraint(name = "uk_variant_sku", columnNames = "sku"),
+    uniqueConstraints = @UniqueConstraint(name = "uk_variant_code", columnNames = "code"),
     indexes = {
         @Index(name = "idx_variant_product", columnList = "product_id"),
         @Index(name = "idx_variant_price", columnList = "price DESC")
@@ -1511,7 +1510,6 @@ private UUID id;   // ex.: 3f2b8c1e-...; bom para ids públicos não sequenciais
   - `@Column(name = "user_id", nullable = false)`, `"token_hash"` com `length = 64` (hash SHA-256 em hex),
     `"family_id"`, `"expires_at"` — tokens;
   - `@Column(name = "is_admin", nullable = false)` — `User.admin`;
-  - `@Column(nullable = false, length = 64)` — `ProductVariant.sku`;
   - `@Column(nullable = false, precision = 12, scale = 2)` — `ProductVariant.price` (`NUMERIC(12,2)`);
   - `@Column(nullable = false, columnDefinition = "jsonb")` — `Product.options` e `ProductVariant.attributes`;
   - `@Column(name = "created_at", nullable = false, updatable = false)` — data de criação nunca é reescrita;
@@ -1651,7 +1649,7 @@ evita proxies e consultas, e o `delete from AccessToken t where t.userId = :user
 @JoinColumn(name = "product_id",
             foreignKey = @ForeignKey(name = "fk_variant_product"))         // nome da FK (só DDL)
 
-@JoinColumn(name = "product_sku", referencedColumnName = "sku")             // FK para coluna que não é a PK
+@JoinColumn(name = "product_code", referencedColumnName = "code")           // FK para coluna que não é a PK
 
 @JoinColumn(name = "product_id", insertable = false, updatable = false)     // relação só de leitura
 // (usado quando outro campo, ex. Long productId, é quem grava a coluna)
@@ -1672,10 +1670,10 @@ evita proxies e consultas, e o `delete from AccessToken t where t.userId = :user
 @OrderBy("id")                 // o do projeto → ORDER BY id ASC
 @OrderBy                       // vazio → pela PK (mesmo efeito aqui)
 @OrderBy("price DESC")         // mais cara primeiro
-@OrderBy("price DESC, sku")    // empate no preço → por SKU (campos Java, não colunas)
+@OrderBy("price DESC, stock")  // empate no preço → por estoque (campos Java, não colunas)
 
 // org.hibernate.annotations.SQLOrder: SQL puro, permite funções e nomes de coluna
-@SQLOrder("lower(sku) asc")
+@SQLOrder("coalesce(price, 0) asc")
 private List<ProductVariant> variants;
 
 // @OrderColumn: a ordem da lista é GRAVADA numa coluna (precisa existir na tabela)
@@ -1871,9 +1869,9 @@ public record CreateProductRequest(
 ) {}
 
 // POST /api/products
-// {"name": "Camiseta", "variants": [{"sku": "", "price": -1, "stock": 3}]}
+// {"name": "Camiseta", "variants": [{"price": -1, "stock": 3}]}
 //
-// Com o @Valid dentro da lista → 422 com erros em variants[0].sku e variants[0].price
+// Com o @Valid dentro da lista → 422 com erro em variants[0].price
 // Sem ele                       → passa! Só "variants não vazia" é checado; a variante inválida
 //                                 só seria barrada no banco (ou nem isso).
 ```
@@ -1917,7 +1915,7 @@ public PageResponse<ProductSummaryResponse> index(@RequestParam(defaultValue = "
 
 - **O que faz:** a string não pode ser `null`, vazia nem só espaços.
 - **Aplica-se a:** `CharSequence` (`String`).
-- **No projeto:** nomes, e-mails, senhas, SKU, `refreshToken`, `currentPassword` e cada item de `options`
+- **No projeto:** nomes, e-mails, senhas, `refreshToken`, `currentPassword` e cada item de `options`
   (`List<@NotBlank @Size(max = 50) String> options`).
 
 ### `@NotEmpty`
@@ -1942,7 +1940,7 @@ public PageResponse<ProductSummaryResponse> index(@RequestParam(defaultValue = "
 ```java
 @NotNull  Integer stock;                  // 0 é válido; só null falha
 @NotEmpty List<VariantRequest> variants;  // [] falha
-@NotBlank String sku;                     // "  " falha
+@NotBlank String name;                    // "  " falha
 ```
 
 ### `@Size`
@@ -1956,7 +1954,6 @@ public PageResponse<ProductSummaryResponse> index(@RequestParam(defaultValue = "
   - `@Size(min = 8, max = 72)` — senha no cadastro/troca. O `max = 72` não é arbitrário: o **BCrypt só considera
     os primeiros 72 bytes** da senha;
   - `@Size(max = 72)` — senha no login;
-  - `@Size(max = 64)` — SKU (igual ao `length` da coluna);
   - `@Size(max = 5)` na lista `options` e `@Size(max = 50)` em cada opção;
   - `@Size(max = 200)` na lista `variants`.
 
@@ -2072,7 +2069,7 @@ BigDecimal price
 @PositiveOrZero Integer stock;             // ≥ 0          (mesmo efeito do @Min(0) do projeto)
 @Negative BigDecimal discount;             // < 0
 @NegativeOrZero BigDecimal adjustment;     // ≤ 0
-@Pattern(regexp = "[A-Z0-9-]+") String sku;// a string INTEIRA tem que casar: "CAM-AZ-M" ✓, "cam az" ✗
+@Pattern(regexp = "[A-Z0-9-]+") String code;// a string INTEIRA tem que casar: "CAM-AZ-M" ✓, "cam az" ✗
 @Past LocalDate birthDate;                 // antes de agora
 @PastOrPresent Instant paidAt;             // antes ou agora
 @Future Instant couponExpiresAt;           // depois de agora
@@ -2367,8 +2364,9 @@ dá sentido a elas é o código que as procura.
 
 - **Declaração:** `api/common/security/Authenticated.java` —
   `@Target({METHOD, TYPE})`, `@Retention(RUNTIME)`.
-- **O que faz:** exige um header `Authorization: Bearer <access_token>` válido. Sem token, ou com token
-  inválido/vencido → **401** (o cliente deve renovar a sessão com o refresh token e repetir).
+- **O que faz:** exige um access token válido no cookie da sessão (`SessionCookies`, cookie
+  `AUTH_ACCESS_COOKIE_NAME`). Sem token, ou com token inválido/vencido → **401** (o cliente deve renovar a sessão
+  em `POST /api/auth/token/refresh`, que lê o cookie do refresh, e repetir).
 - **Quem implementa:** `AuthInterceptor.preHandle` (um `HandlerInterceptor` registrado em `WebConfig` para
   `/api/**`). Ele verifica a anotação no método **ou na classe** do controller
   (`AnnotatedElementUtils.hasAnnotation` na classe), busca o usuário pelo token e guarda um `AuthUser` como
@@ -2646,10 +2644,10 @@ class ProductRepositoryTest {
 
 ```java
 mvc.perform(post("/api/products")
-        .header("Authorization", "Bearer " + adminToken)
+        .cookie(new Cookie("es_access", adminToken))
         .contentType(MediaType.APPLICATION_JSON)
         .content("""
-            {"name": "Camiseta", "options": [], "variants": [{"sku": "CAM-01", "price": 59.9, "stock": 10}]}
+            {"name": "Camiseta", "options": [], "variants": [{"price": 59.9, "stock": 10}]}
             """))
     .andExpect(status().isCreated())                          // 201 do @ResponseStatus
     .andExpect(jsonPath("$.name").value("Camiseta"))

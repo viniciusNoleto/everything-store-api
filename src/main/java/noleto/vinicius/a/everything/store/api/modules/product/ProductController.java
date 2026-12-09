@@ -21,19 +21,25 @@ import noleto.vinicius.a.everything.store.api.common.web.PageResponse;
 import noleto.vinicius.a.everything.store.api.modules.product.commands.AddAttributeOption;
 import noleto.vinicius.a.everything.store.api.modules.product.commands.AddProductVariant;
 import noleto.vinicius.a.everything.store.api.modules.product.commands.CreateProduct;
+import noleto.vinicius.a.everything.store.api.modules.product.commands.CreateProductDescription;
 import noleto.vinicius.a.everything.store.api.modules.product.commands.DeleteProduct;
+import noleto.vinicius.a.everything.store.api.modules.product.commands.DeleteProductDescription;
 import noleto.vinicius.a.everything.store.api.modules.product.commands.DeleteProductVariant;
 import noleto.vinicius.a.everything.store.api.modules.product.commands.UpdateProduct;
+import noleto.vinicius.a.everything.store.api.modules.product.commands.UpdateProductDescription;
 import noleto.vinicius.a.everything.store.api.modules.product.commands.UpdateProductVariant;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.CreateProductRequest;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.OptionRequest;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.OptionResponse;
+import noleto.vinicius.a.everything.store.api.modules.product.dto.ProductDescriptionRequest;
+import noleto.vinicius.a.everything.store.api.modules.product.dto.ProductDescriptionResponse;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.ProductResponse;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.ProductSummaryResponse;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.UpdateProductRequest;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.VariantRequest;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.VariantResponse;
 import noleto.vinicius.a.everything.store.api.modules.product.queries.GetProductById;
+import noleto.vinicius.a.everything.store.api.modules.product.queries.GetProductDescription;
 import noleto.vinicius.a.everything.store.api.modules.product.queries.ListProducts;
 
 /**
@@ -53,6 +59,10 @@ public class ProductController {
     private final AddProductVariant addProductVariant;
     private final UpdateProductVariant updateProductVariant;
     private final DeleteProductVariant deleteProductVariant;
+    private final GetProductDescription getProductDescription;
+    private final CreateProductDescription createProductDescription;
+    private final UpdateProductDescription updateProductDescription;
+    private final DeleteProductDescription deleteProductDescription;
 
     @GetMapping
     public PageResponse<ProductSummaryResponse> index(
@@ -121,5 +131,37 @@ public class ProductController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void destroyVariant(@PathVariable UUID productId, @PathVariable UUID variantId) {
         deleteProductVariant.handle(productId, variantId);
+    }
+
+    @GetMapping("/{productId}/descriptions/{descriptionId}")
+    public ProductDescriptionResponse showDescription(@PathVariable UUID productId, @PathVariable UUID descriptionId) {
+        return getProductDescription.handle(productId, descriptionId);
+    }
+
+    @AdminOnly
+    @PostMapping("/{productId}/descriptions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProductDescriptionResponse storeDescription(
+        @PathVariable UUID productId,
+        @Valid @RequestBody ProductDescriptionRequest request
+    ) {
+        return createProductDescription.handle(productId, request);
+    }
+
+    @AdminOnly
+    @PutMapping("/{productId}/descriptions/{descriptionId}")
+    public ProductDescriptionResponse updateDescription(
+        @PathVariable UUID productId,
+        @PathVariable UUID descriptionId,
+        @Valid @RequestBody ProductDescriptionRequest request
+    ) {
+        return updateProductDescription.handle(productId, descriptionId, request);
+    }
+
+    @AdminOnly
+    @DeleteMapping("/{productId}/descriptions/{descriptionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void destroyDescription(@PathVariable UUID productId, @PathVariable UUID descriptionId) {
+        deleteProductDescription.handle(productId, descriptionId);
     }
 }

@@ -2,7 +2,7 @@ package noleto.vinicius.a.everything.store.api.modules.auth.commands;
 
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.ChangePasswordRequest;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedToken;
-import noleto.vinicius.a.everything.store.api.modules.auth.dto.SessionResponse;
+import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedSession;
 import noleto.vinicius.a.everything.store.api.common.exception.ApiException;
 import noleto.vinicius.a.everything.store.api.modules.user.User;
 import noleto.vinicius.a.everything.store.api.modules.user.UserRepository;
@@ -27,7 +27,7 @@ public class ChangePassword {
     private final CreateRefreshToken createRefreshToken;
 
     @Transactional
-    public SessionResponse handle(Long userId, ChangePasswordRequest request) {
+    public IssuedSession handle(Long userId, ChangePasswordRequest request) {
         User user = users.findById(userId).orElseThrow(ApiException::unauthorized);
 
         if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
@@ -39,6 +39,6 @@ public class ChangePassword {
         IssuedToken refreshToken = createRefreshToken.handle(user.getId());
         IssuedToken accessToken = createAccessToken.handle(user.getId(), refreshToken.familyId());
 
-        return SessionResponse.of(user, accessToken, refreshToken);
+        return IssuedSession.of(user, accessToken, refreshToken);
     }
 }

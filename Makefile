@@ -70,7 +70,7 @@ migrate-fresh: ## Recria o banco do zero (apaga todos os dados); as migrations r
 	@$(COMPOSE) exec pgsql psql -U "${DB_USERNAME}" -d postgres -c "CREATE DATABASE ${DB_DATABASE};"
 	@$(COMPOSE) restart app
 
-seed-products: ## Popula o banco local com 10 produtos de exemplo com atributos e variantes (roda uma vez)
+seed-products: ## Popula o banco local com 26 produtos de exemplo, com variantes e fotos (refaz o seed anterior)
 	@test "${DOCKER_COMPOSE_FILE}" != "docker-compose.production.yml" || { echo "Recusado em produção."; exit 1; }
 	@$(COMPOSE) exec -T pgsql psql -v ON_ERROR_STOP=1 -U "${DB_USERNAME}" -d "${DB_DATABASE}" < scripts/seed-products.sql
 

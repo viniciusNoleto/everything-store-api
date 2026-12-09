@@ -32,6 +32,12 @@ public class User {
     @Column(nullable = false)
     private String email;
 
+    /** Telefone com DDD, só dígitos (10 ou 11); opcional. */
+    private String phone;
+
+    /** CPF, só dígitos (11); opcional. Vai como pagador na cobrança Pix. */
+    private String document;
+
     /** Hash BCrypt. Só {@code SetUserPassword} e a criação da conta gravam. */
     @Column(nullable = false)
     private String password;

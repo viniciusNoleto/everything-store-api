@@ -4,7 +4,7 @@ import noleto.vinicius.a.everything.store.api.modules.auth.AccessTokenRepository
 import noleto.vinicius.a.everything.store.api.modules.auth.RefreshToken;
 import noleto.vinicius.a.everything.store.api.modules.auth.RefreshTokenRepository;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedToken;
-import noleto.vinicius.a.everything.store.api.modules.auth.dto.SessionResponse;
+import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedSession;
 import noleto.vinicius.a.everything.store.api.common.security.Tokens;
 import noleto.vinicius.a.everything.store.api.modules.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +36,7 @@ public class RefreshSession {
     private final CreateAccessToken createAccessToken;
 
     @Transactional
-    public Optional<SessionResponse> handle(String token) {
+    public Optional<IssuedSession> handle(String token) {
         Optional<RefreshToken> found = refreshTokens.findByTokenHashForUpdate(Tokens.hash(token));
 
         if (found.isEmpty() || found.get().isExpired()) {
@@ -62,7 +62,7 @@ public class RefreshSession {
             IssuedToken refreshToken = createRefreshToken.handle(user.getId(), existing.getFamilyId());
             IssuedToken accessToken = createAccessToken.handle(user.getId(), existing.getFamilyId());
 
-            return SessionResponse.of(user, accessToken, refreshToken);
+            return IssuedSession.of(user, accessToken, refreshToken);
         });
     }
 }

@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
 
-/** Vitrine paginada (mais novos primeiro), com busca opcional pelo nome. */
+/** Vitrine paginada (com estoque antes, mais novos primeiro), com busca opcional pelo nome. */
 @Component
 @RequiredArgsConstructor
 public class ListProducts {

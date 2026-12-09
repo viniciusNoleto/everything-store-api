@@ -5,7 +5,6 @@ import noleto.vinicius.a.everything.store.api.modules.product.Product;
 import noleto.vinicius.a.everything.store.api.modules.product.ProductAttribute;
 import noleto.vinicius.a.everything.store.api.modules.product.ProductRepository;
 import noleto.vinicius.a.everything.store.api.modules.product.ProductVariant;
-import noleto.vinicius.a.everything.store.api.modules.product.ProductVariantRepository;
 import noleto.vinicius.a.everything.store.api.modules.product.VariantAttributes;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.AttributeRequest;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.CreateProductRequest;
@@ -18,21 +17,19 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * Cria o produto com atributos, opções e variantes de uma vez. Cada variante escolhe uma opção de cada
- * atributo (por nome e rótulo); SKU e combinação não se repetem (SKU é único em toda a loja).
+ * atributo (por nome e rótulo); a combinação não se repete no produto.
  */
 @Component
 @RequiredArgsConstructor
 public class CreateProduct {
 
     private final ProductRepository products;
-    private final ProductVariantRepository variants;
 
     @Transactional
     public ProductResponse handle(CreateProductRequest request) {
@@ -53,29 +50,16 @@ public class CreateProduct {
         products.save(product);
 
         Set<Map<UUID, UUID>> combinations = new HashSet<>();
-        Set<String> skus = new HashSet<>();
         List<ProductVariant> newVariants = new ArrayList<>();
 
         for (NewVariantRequest variantRequest : request.variants()) {
             Map<UUID, UUID> chosen = VariantAttributes.resolveByName(product.getAttributes(), variantRequest.attributes());
-            String sku = variantRequest.sku().trim();
 
             if (!combinations.add(chosen)) {
                 throw ApiException.unprocessable("Combinação de opções repetida: " + variantRequest.attributes() + ".");
             }
 
-            if (!skus.add(sku.toLowerCase(Locale.ROOT))) {
-                throw ApiException.unprocessable("SKU repetido: " + sku + ".");
-            }
-
-            newVariants.add(new ProductVariant(sku, chosen, variantRequest.price(), variantRequest.stock()));
-        }
-
-        // Antes de anexar as variantes: a consulta dá flush automático e acharia os SKUs delas mesmas.
-        List<String> taken = variants.findTakenSkus(skus);
-
-        if (!taken.isEmpty()) {
-            throw ApiException.conflict("SKU já usado por outra variante: " + String.join(", ", taken) + ".");
+            newVariants.add(new ProductVariant(chosen, variantRequest.price(), variantRequest.stock(), imageUrls(variantRequest.images())));
         }
 
         newVariants.forEach(product::addVariant);
@@ -83,5 +67,9 @@ public class CreateProduct {
         products.flush();
 
         return ProductResponse.from(product);
+    }
+
+    static List<String> imageUrls(List<String> images) {
+        return images == null ? List.of() : images;
     }
 }

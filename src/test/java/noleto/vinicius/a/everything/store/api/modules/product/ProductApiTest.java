@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -28,9 +29,9 @@ class ProductApiTest extends IntegrationTest {
             {"name": "Tamanho", "options": ["M", "G"]}
           ],
           "variants": [
-            {"sku": "TSHIRT-BLUE-M", "attributes": {"Cor": "Azul", "Tamanho": "M"}, "price": 59.9, "stock": 10},
-            {"sku": "TSHIRT-BLUE-G", "attributes": {"cor": "azul", "tamanho": "G"}, "price": 64.90, "stock": 0},
-            {"sku": "TSHIRT-RED-M", "attributes": {"Cor": "Vermelho", "Tamanho": "M"}, "price": 59.90, "stock": 3}
+            {"attributes": {"Cor": "Azul", "Tamanho": "M"}, "price": 59.9, "stock": 10},
+            {"attributes": {"cor": "azul", "tamanho": "G"}, "price": 64.90, "stock": 0},
+            {"attributes": {"Cor": "Vermelho", "Tamanho": "M"}, "price": 59.90, "stock": 3}
           ]
         }
         """;
@@ -59,7 +60,7 @@ class ProductApiTest extends IntegrationTest {
             .andExpect(jsonPath("$.attributes[1].position").value(1))
             .andExpect(jsonPath("$.attributes[1].options[*].label", contains("M", "G")))
             .andExpect(jsonPath("$.variants", hasSize(3)))
-            .andExpect(jsonPath("$.variants[*].sku", contains("TSHIRT-BLUE-M", "TSHIRT-BLUE-G", "TSHIRT-RED-M")))
+            .andExpect(jsonPath("$.variants[*].stock", contains(10, 0, 3)))
             .andExpect(jsonPath("$.variants[1].stock").value(0))
             // Preço sempre com 2 casas, mesmo enviado como 59.9.
             .andExpect(content().string(containsString("\"price\":59.90")))
@@ -93,47 +94,41 @@ class ProductApiTest extends IntegrationTest {
 
         perform(post("/api/products"), admin, """
             {"name": "Tênis", "attributes": [{"name": "Cor", "options": ["Preto"]}, {"name": "Tamanho", "options": ["40"]}],
-             "variants": [{"sku": "TENIS-1", "attributes": {"Cor": "Preto"}, "price": 199.90, "stock": 1}]}
+             "variants": [{"attributes": {"Cor": "Preto"}, "price": 199.90, "stock": 1}]}
             """).andExpect(status().isUnprocessableContent());
 
         perform(post("/api/products"), admin, """
             {"name": "Tênis", "attributes": [{"name": "Cor", "options": ["Preto"]}],
-             "variants": [{"sku": "TENIS-1", "attributes": {"Cor": "Branco"}, "price": 199.90, "stock": 1}]}
+             "variants": [{"attributes": {"Cor": "Branco"}, "price": 199.90, "stock": 1}]}
             """).andExpect(status().isUnprocessableContent());
 
         perform(post("/api/products"), admin, """
             {"name": "Tênis", "attributes": [{"name": "Cor", "options": []}],
-             "variants": [{"sku": "TENIS-1", "price": 199.90, "stock": 1}]}
+             "variants": [{"price": 199.90, "stock": 1}]}
             """).andExpect(status().isUnprocessableContent());
     }
 
     @Test
-    void rejectsRepeatedAttributesOptionsCombinationsAndSkus() throws Exception {
+    void rejectsRepeatedAttributesOptionsAndCombinations() throws Exception {
         String admin = adminToken();
 
         perform(post("/api/products"), admin, """
             {"name": "Tênis", "attributes": [{"name": "Cor", "options": ["Preto"]}, {"name": "cor", "options": ["Azul"]}],
-             "variants": [{"sku": "TENIS-1", "attributes": {"Cor": "Preto"}, "price": 199.90, "stock": 1}]}
+             "variants": [{"attributes": {"Cor": "Preto"}, "price": 199.90, "stock": 1}]}
             """).andExpect(status().isUnprocessableContent());
 
         perform(post("/api/products"), admin, """
             {"name": "Tênis", "attributes": [{"name": "Cor", "options": ["Preto", "PRETO"]}],
-             "variants": [{"sku": "TENIS-1", "attributes": {"Cor": "Preto"}, "price": 199.90, "stock": 1}]}
+             "variants": [{"attributes": {"Cor": "Preto"}, "price": 199.90, "stock": 1}]}
             """).andExpect(status().isUnprocessableContent());
 
         perform(post("/api/products"), admin, """
             {"name": "Tênis", "attributes": [{"name": "Cor", "options": ["Preto"]}],
              "variants": [
-               {"sku": "TENIS-1", "attributes": {"Cor": "Preto"}, "price": 199.90, "stock": 1},
-               {"sku": "TENIS-2", "attributes": {"Cor": "preto"}, "price": 199.90, "stock": 1}
+               {"attributes": {"Cor": "Preto"}, "price": 199.90, "stock": 1},
+               {"attributes": {"Cor": "preto"}, "price": 199.90, "stock": 1}
              ]}
             """).andExpect(status().isUnprocessableContent());
-
-        createTShirt(admin);
-
-        perform(post("/api/products"), admin, """
-            {"name": "Outra", "variants": [{"sku": "tshirt-blue-m", "price": 10, "stock": 1}]}
-            """).andExpect(status().isConflict());
     }
 
     @Test
@@ -141,14 +136,14 @@ class ProductApiTest extends IntegrationTest {
         String admin = adminToken();
 
         perform(post("/api/products"), admin, """
-            {"name": "Livro", "variants": [{"sku": "BOOK-1", "price": 49.90, "stock": 5}]}
+            {"name": "Livro", "variants": [{"price": 49.90, "stock": 5}]}
             """)
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.attributes", hasSize(0)))
             .andExpect(jsonPath("$.variants[0].attributes").isEmpty());
 
         perform(post("/api/products"), admin, """
-            {"name": "Livro 2", "variants": [{"sku": "BOOK-2", "price": 1, "stock": 1}, {"sku": "BOOK-3", "price": 1, "stock": 1}]}
+            {"name": "Livro 2", "variants": [{"price": 1, "stock": 1}, {"price": 1, "stock": 1}]}
             """).andExpect(status().isUnprocessableContent());
     }
 
@@ -157,18 +152,19 @@ class ProductApiTest extends IntegrationTest {
         String admin = adminToken();
         createTShirt(admin);
         perform(post("/api/products"), admin, """
-            {"name": "Caneca 100%", "variants": [{"sku": "MUG-1", "price": 30, "stock": 0}]}
+            {"name": "Caneca 100%", "variants": [{"price": 30, "stock": 0}]}
             """).andExpect(status().isCreated());
 
+        // A caneca é a mais nova, mas está sem estoque: vai para o fim.
         perform(get("/api/products"), null, null)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.total_items").value(2))
-            .andExpect(jsonPath("$.items[0].name").value("Caneca 100%"))
-            .andExpect(jsonPath("$.items[0].in_stock").value(false))
-            .andExpect(jsonPath("$.items[1].min_price").value(59.90))
-            .andExpect(jsonPath("$.items[1].max_price").value(64.90))
-            .andExpect(jsonPath("$.items[1].total_stock").value(13))
-            .andExpect(jsonPath("$.items[1].variant_count").value(3));
+            .andExpect(jsonPath("$.items[0].min_price").value(59.90))
+            .andExpect(jsonPath("$.items[0].max_price").value(64.90))
+            .andExpect(jsonPath("$.items[0].total_stock").value(13))
+            .andExpect(jsonPath("$.items[0].variant_count").value(3))
+            .andExpect(jsonPath("$.items[1].name").value("Caneca 100%"))
+            .andExpect(jsonPath("$.items[1].in_stock").value(false));
 
         perform(get("/api/products?search=camis"), null, null)
             .andExpect(jsonPath("$.total_items").value(1))
@@ -178,6 +174,67 @@ class ProductApiTest extends IntegrationTest {
         perform(get("/api/products?search=100%"), null, null)
             .andExpect(jsonPath("$.total_items").value(1))
             .andExpect(jsonPath("$.items[0].name").value("Caneca 100%"));
+    }
+
+    @Test
+    void everyVariantHasItsOwnOrderedGalleryAndTheListShowsTheCover() throws Exception {
+        String admin = adminToken();
+        String product = perform(post("/api/products"), admin, """
+            {
+              "name": "Caneca",
+              "attributes": [{"name": "Cor", "options": ["Branca", "Preta"]}],
+              "variants": [
+                {"attributes": {"Cor": "Branca"}, "price": 30, "stock": 1},
+                {"attributes": {"Cor": "Preta"}, "price": 30, "stock": 1,
+                 "images": ["https://cdn.example.com/mug/black-1.webp", "https://cdn.example.com/mug/black-2.webp"]}
+              ]
+            }
+            """)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.variants[0].images", hasSize(0)))
+            .andExpect(jsonPath("$.variants[1].images[*].url", contains(
+                "https://cdn.example.com/mug/black-1.webp", "https://cdn.example.com/mug/black-2.webp"
+            )))
+            .andExpect(jsonPath("$.variants[1].images[0].id").isString())
+            .andReturn().getResponse().getContentAsString();
+
+        String productId = id(product, "$.id");
+        String color = id(product, "$.attributes[0].id");
+        String black = id(product, "$.attributes[0].options[1].id");
+        String blackVariant = id(product, "$.variants[1].id");
+
+        // Capa da vitrine: a primeira imagem da primeira variante que tem imagem.
+        perform(get("/api/products"), null, null)
+            .andExpect(jsonPath("$.items[0].image_url").value("https://cdn.example.com/mug/black-1.webp"));
+
+        String update = """
+            {"attributes": {"%s": "%s"}, "price": 30, "stock": 1%s}
+            """;
+
+        // Sem `images`, a galeria fica como está.
+        perform(put("/api/products/" + productId + "/variants/" + blackVariant), admin, update.formatted(color, black, ""))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.images", hasSize(2)));
+
+        // Com `images`, troca a galeria inteira (reordenando as mesmas URLs inclusive).
+        perform(put("/api/products/" + productId + "/variants/" + blackVariant), admin, update.formatted(color, black,
+            ", \"images\": [\"https://cdn.example.com/mug/black-2.webp\", \"https://cdn.example.com/mug/black-1.webp\"]"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.images[*].url", contains(
+                "https://cdn.example.com/mug/black-2.webp", "https://cdn.example.com/mug/black-1.webp"
+            )));
+
+        perform(put("/api/products/" + productId + "/variants/" + blackVariant), admin, update.formatted(color, black, ", \"images\": []"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.images", hasSize(0)));
+
+        perform(get("/api/products"), null, null).andExpect(jsonPath("$.items[0].image_url").value(nullValue()));
+
+        // Só URL http(s).
+        perform(put("/api/products/" + productId + "/variants/" + blackVariant), admin, update.formatted(color, black,
+            ", \"images\": [\"javascript:alert(1)\"]"))
+            .andExpect(status().isUnprocessableContent())
+            .andExpect(jsonPath("$.errors['images[0]']").exists());
     }
 
     @Test
@@ -210,7 +267,7 @@ class ProductApiTest extends IntegrationTest {
             """).andExpect(status().isConflict());
 
         String added = perform(post("/api/products/" + productId + "/variants"), admin, """
-            {"sku": "TSHIRT-GREEN-G", "attributes": {"%s": "%s", "%s": "%s"}, "price": 54.90, "stock": 7}
+            {"attributes": {"%s": "%s", "%s": "%s"}, "price": 54.90, "stock": 7}
             """.formatted(color, green, size, sizeG))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.attributes['" + color + "']").value(green))
@@ -218,24 +275,23 @@ class ProductApiTest extends IntegrationTest {
 
         // Mesma combinação.
         perform(post("/api/products/" + productId + "/variants"), admin, """
-            {"sku": "TSHIRT-OTHER", "attributes": {"%s": "%s", "%s": "%s"}, "price": 54.90, "stock": 7}
+            {"attributes": {"%s": "%s", "%s": "%s"}, "price": 54.90, "stock": 7}
             """.formatted(color, green, size, sizeG)).andExpect(status().isConflict());
 
         // Opção de outro atributo.
         perform(post("/api/products/" + productId + "/variants"), admin, """
-            {"sku": "TSHIRT-OTHER", "attributes": {"%s": "%s", "%s": "%s"}, "price": 54.90, "stock": 7}
+            {"attributes": {"%s": "%s", "%s": "%s"}, "price": 54.90, "stock": 7}
             """.formatted(color, sizeM, size, sizeG)).andExpect(status().isUnprocessableContent());
 
         // Faltando um atributo.
         perform(post("/api/products/" + productId + "/variants"), admin, """
-            {"sku": "TSHIRT-OTHER", "attributes": {"%s": "%s"}, "price": 54.90, "stock": 7}
+            {"attributes": {"%s": "%s"}, "price": 54.90, "stock": 7}
             """.formatted(color, green)).andExpect(status().isUnprocessableContent());
 
         perform(put("/api/products/" + productId + "/variants/" + firstVariant), admin, """
-            {"sku": "TSHIRT-GREEN-M", "attributes": {"%s": "%s", "%s": "%s"}, "price": 49.90, "stock": 2}
+            {"attributes": {"%s": "%s", "%s": "%s"}, "price": 49.90, "stock": 2}
             """.formatted(color, green, size, sizeM))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.sku").value("TSHIRT-GREEN-M"))
             .andExpect(jsonPath("$.attributes['" + color + "']").value(green))
             .andExpect(jsonPath("$.price").value(49.90))
             .andExpect(jsonPath("$.stock").value(2));
@@ -261,7 +317,7 @@ class ProductApiTest extends IntegrationTest {
     void theLastVariantCannotBeDeleted() throws Exception {
         String admin = adminToken();
         String product = perform(post("/api/products"), admin, """
-            {"name": "Livro", "variants": [{"sku": "BOOK-1", "price": 49.90, "stock": 5}]}
+            {"name": "Livro", "variants": [{"price": 49.90, "stock": 5}]}
             """).andReturn().getResponse().getContentAsString();
 
         perform(delete("/api/products/" + id(product, "$.id") + "/variants/" + id(product, "$.variants[0].id")), admin, null)

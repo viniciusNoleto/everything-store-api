@@ -31,7 +31,7 @@ public class CreateAccessToken {
     @Transactional(propagation = Propagation.MANDATORY)
     public IssuedToken handle(Long userId, UUID familyId) {
         String token = Tokens.generate();
-        Instant expiresAt = Instant.now().plus(Duration.ofMinutes(properties.accessTokenTtlMinutes()));
+        Instant expiresAt = Instant.now().plus(Duration.ofSeconds(properties.accessTokenTtlSeconds()));
 
         accessTokens.save(new AccessToken(userId, Tokens.hash(token), familyId, expiresAt));
 

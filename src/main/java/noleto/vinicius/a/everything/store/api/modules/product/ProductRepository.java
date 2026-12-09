@@ -16,17 +16,20 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     /**
      * Vitrine: um item por produto com a faixa de preço e o estoque somado das variantes.
-     * `pattern` já vem em minúsculas, com `%`/`_` escapados por `!`. IDs v7: `id desc` = mais novos primeiro.
+     * A capa é a primeira imagem da primeira variante (ordem de criação) que tem imagem.
+     * `pattern` já vem em minúsculas, com `%`/`_` escapados por `!`. Sem estoque vão para o fim; dentro de cada grupo, IDs v7: `id desc` = mais novos primeiro.
      */
     @Query(
         value = """
             select new noleto.vinicius.a.everything.store.api.modules.product.dto.ProductSummaryResponse(
-                p.id, p.name, min(v.price), max(v.price), coalesce(sum(v.stock), 0), count(v)
+                p.id, p.name,
+                (select i.url from ProductVariantImage i join i.variant iv where iv.product = p order by iv.id, i.position limit 1),
+                min(v.price), max(v.price), coalesce(sum(v.stock), 0), count(v)
             )
             from Product p left join p.variants v
             where lower(p.name) like :pattern escape '!'
             group by p.id, p.name
-            order by p.id desc
+            order by case when coalesce(sum(v.stock), 0) > 0 then 0 else 1 end, p.id desc
             """,
         countQuery = "select count(p) from Product p where lower(p.name) like :pattern escape '!'"
     )

@@ -2,7 +2,7 @@ package noleto.vinicius.a.everything.store.api.modules.auth.commands;
 
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedToken;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.LoginRequest;
-import noleto.vinicius.a.everything.store.api.modules.auth.dto.SessionResponse;
+import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedSession;
 import noleto.vinicius.a.everything.store.api.common.exception.ApiException;
 import noleto.vinicius.a.everything.store.api.common.security.Tokens;
 import noleto.vinicius.a.everything.store.api.modules.user.User;
@@ -43,7 +43,7 @@ public class Login {
     }
 
     @Transactional
-    public SessionResponse handle(LoginRequest request) {
+    public IssuedSession handle(LoginRequest request) {
         Optional<User> found = users.findByEmail(request.email().trim());
 
         if (found.isEmpty()) {
@@ -61,7 +61,7 @@ public class Login {
         IssuedToken refreshToken = createRefreshToken.handle(user.getId());
         IssuedToken accessToken = createAccessToken.handle(user.getId(), refreshToken.familyId());
 
-        return SessionResponse.of(user, accessToken, refreshToken);
+        return IssuedSession.of(user, accessToken, refreshToken);
     }
 
     private static ApiException invalidCredentials() {

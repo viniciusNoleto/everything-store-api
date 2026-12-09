@@ -36,6 +36,11 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(exception.getStatus()).body(ErrorResponse.of(exception.getMessage()));
     }
 
+    @ExceptionHandler(ValidationException.class)
+    public ResponseEntity<ErrorResponse> handleRuleValidation(ValidationException exception) {
+        return invalid(exception.getErrors());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException exception) {
         Map<String, String> errors = new LinkedHashMap<>();
@@ -98,7 +103,7 @@ public class GlobalExceptionHandler {
 
     /**
      * Rede de segurança para as corridas que escapam das checagens dos casos de uso
-     * (dois cadastros simultâneos com o mesmo e-mail, o mesmo SKU etc.): o índice único decide.
+     * (dois cadastros simultâneos com o mesmo e-mail etc.): o índice único decide.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleIntegrity(DataIntegrityViolationException exception) {

@@ -4,12 +4,24 @@ import noleto.vinicius.a.everything.store.api.modules.product.ProductAttribute;
 import noleto.vinicius.a.everything.store.api.modules.product.ProductVariant;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** `attributes`: ID do atributo → ID da opção escolhida, na ordem dos atributos do produto. */
-public record VariantResponse(UUID id, String sku, Map<UUID, UUID> attributes, BigDecimal price, int stock) {
+/**
+ * `attributes`: ID do atributo → ID da opção escolhida, na ordem dos atributos do produto. `images`: a galeria da
+ * variante, na ordem de exibição (vazia quando não tem). `description_id`: a descrição longa, buscada à parte em
+ * `GET /api/products/{id}/descriptions/{descriptionId}` (null quando a variante não tem).
+ */
+public record VariantResponse(
+    UUID id,
+    Map<UUID, UUID> attributes,
+    BigDecimal price,
+    int stock,
+    List<ImageResponse> images,
+    UUID descriptionId
+) {
 
     public static VariantResponse from(ProductVariant variant) {
         Map<UUID, UUID> attributes = new LinkedHashMap<>();
@@ -22,6 +34,13 @@ public record VariantResponse(UUID id, String sku, Map<UUID, UUID> attributes, B
             }
         }
 
-        return new VariantResponse(variant.getId(), variant.getSku(), attributes, variant.getPrice(), variant.getStock());
+        return new VariantResponse(
+            variant.getId(),
+            attributes,
+            variant.getPrice(),
+            variant.getStock(),
+            variant.getImages().stream().map(ImageResponse::from).toList(),
+            variant.getDescriptionId()
+        );
     }
 }

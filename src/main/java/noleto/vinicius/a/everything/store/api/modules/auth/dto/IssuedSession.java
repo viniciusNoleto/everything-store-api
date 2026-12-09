@@ -7,19 +7,20 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * Sessão emitida no cadastro, login, refresh e troca de senha. Os tokens são opacos;
- * `expires_in`/`refresh_expires_in` são os segundos até cada um expirar (o cliente renova antes).
+ * Sessão emitida no cadastro, login, refresh e troca de senha. Não sai no corpo da resposta: o controller grava os
+ * tokens em cookies httpOnly (`SessionCookies`) e responde só o `user`. `accessTtl`/`refreshTtl` são os segundos até
+ * cada token expirar (viram o Max-Age de cada cookie).
  */
-public record SessionResponse(
+public record IssuedSession(
     UserResponse user,
     String accessToken,
     String refreshToken,
-    long expiresIn,
-    long refreshExpiresIn
+    long accessTtl,
+    long refreshTtl
 ) {
 
-    public static SessionResponse of(User user, IssuedToken accessToken, IssuedToken refreshToken) {
-        return new SessionResponse(
+    public static IssuedSession of(User user, IssuedToken accessToken, IssuedToken refreshToken) {
+        return new IssuedSession(
             UserResponse.from(user),
             accessToken.token(),
             refreshToken.token(),
