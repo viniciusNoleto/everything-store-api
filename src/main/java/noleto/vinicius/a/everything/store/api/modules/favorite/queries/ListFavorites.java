@@ -5,7 +5,6 @@ import noleto.vinicius.a.everything.store.api.modules.favorite.FavoriteRepositor
 import noleto.vinicius.a.everything.store.api.modules.product.dto.ProductSummaryResponse;
 import noleto.vinicius.a.everything.store.api.modules.product.queries.ListProducts;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,9 +17,6 @@ public class ListFavorites {
 
     @Transactional(readOnly = true)
     public PageResponse<ProductSummaryResponse> handle(Long userId, int page, int size) {
-        int safePage = Math.max(page, 1) - 1;
-        int safeSize = Math.clamp(size, 1, ListProducts.MAX_PAGE_SIZE);
-
-        return PageResponse.from(favorites.findSummaries(userId, PageRequest.of(safePage, safeSize)));
+        return PageResponse.from(favorites.findSummaries(userId, PageResponse.request(page, size, ListProducts.MAX_PAGE_SIZE)));
     }
 }

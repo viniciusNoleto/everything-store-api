@@ -6,7 +6,6 @@ import noleto.vinicius.a.everything.store.api.common.exception.ApiException;
 import noleto.vinicius.a.everything.store.api.modules.payment.PaymentRepository;
 import noleto.vinicius.a.everything.store.api.modules.payment.PixProperties;
 import noleto.vinicius.a.everything.store.api.modules.payment.WebhookSignature;
-import noleto.vinicius.a.everything.store.api.modules.payment.gateway.PixGatewayException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -74,12 +73,8 @@ public class HandlePixWebhook {
                     break;
                 }
 
-                try {
-                    syncPayment.handle(txid);
-                } catch (PixGatewayException exception) {
-                    // Sem a fonte da verdade não decide nada: 503 e o PSP reenvia.
-                    throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PSP indisponível para confirmar a cobrança.");
-                }
+                // Sem a fonte da verdade não decide nada: a PixGatewayException vira 503 e o PSP reenvia.
+                syncPayment.handle(txid);
             }
             case "pix.received" -> log.warn(
                 "payment.pix_without_charge e2e_id={} — Pix recebido sem cobrança; conferir na conciliação diária",

@@ -59,7 +59,7 @@ public class CreateProduct {
                 throw ApiException.unprocessable("Combinação de opções repetida: " + variantRequest.attributes() + ".");
             }
 
-            newVariants.add(new ProductVariant(chosen, variantRequest.price(), variantRequest.stock(), imageUrls(variantRequest.images())));
+            newVariants.add(new ProductVariant(chosen, variantRequest.price(), variantRequest.stock(), variantRequest.images()));
         }
 
         newVariants.forEach(product::addVariant);
@@ -67,9 +67,5 @@ public class CreateProduct {
         products.flush();
 
         return ProductResponse.from(product);
-    }
-
-    static List<String> imageUrls(List<String> images) {
-        return images == null ? List.of() : images;
     }
 }

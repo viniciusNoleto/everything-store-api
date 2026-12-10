@@ -7,7 +7,6 @@ import noleto.vinicius.a.everything.store.api.modules.payment.commands.Reconcile
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -26,9 +25,6 @@ class OrderApiTest extends IntegrationTest {
 
     @Autowired
     ReconcilePayments reconcilePayments;
-
-    @Autowired
-    JdbcTemplate jdbc;
 
     String customer;
     String variant;
@@ -57,8 +53,12 @@ class OrderApiTest extends IntegrationTest {
         return orderId.replace("-", "");
     }
 
-    int stock() {
-        return jdbc.queryForObject("select stock from product_variants where id = ?::uuid", Integer.class, variant);
+    int onHand() {
+        return onHandStock(variant);
+    }
+
+    int available() throws Exception {
+        return availableStock(variant);
     }
 
     @Test
@@ -89,7 +89,9 @@ class OrderApiTest extends IntegrationTest {
             .andExpect(jsonPath("$.payment.qr_code", startsWith("000201")));
 
         assertThat(gateway.charge(txid(orderId)).orElseThrow().amount()).isEqualTo(3980);
-        assertThat(stock()).isEqualTo(3);
+        // Reservado: sai do disponível na hora, mas o físico só baixa com o pagamento.
+        assertThat(onHand()).isEqualTo(5);
+        assertThat(available()).isEqualTo(3);
         perform(get("/api/cart"), customer, null).andExpect(jsonPath("$.items", hasSize(0)));
         perform(get("/api/orders"), customer, null)
             .andExpect(jsonPath("$.total_items").value(1))
@@ -138,7 +140,8 @@ class OrderApiTest extends IntegrationTest {
             .andExpect(jsonPath("$.fulfillment.status").value("preparing"))
             .andExpect(jsonPath("$.paid_at").isNotEmpty());
 
-        assertThat(stock()).isEqualTo(3);
+        assertThat(onHand()).isEqualTo(3);
+        assertThat(available()).isEqualTo(3);
     }
 
     @Test
@@ -153,12 +156,14 @@ class OrderApiTest extends IntegrationTest {
             .andExpect(jsonPath("$.status").value("expired"))
             .andExpect(jsonPath("$.fulfillment.status").value("cancelled"))
             .andExpect(jsonPath("$.cancelled_at").isNotEmpty());
-        assertThat(stock()).isEqualTo(5);
+        assertThat(onHand()).isEqualTo(5);
+        assertThat(available()).isEqualTo(5);
 
         // Repetir não devolve o estoque duas vezes.
         jdbc.update("update payments set last_synced_at = now() - interval '1 hour'");
         reconcilePayments.handle();
-        assertThat(stock()).isEqualTo(5);
+        assertThat(onHand()).isEqualTo(5);
+        assertThat(available()).isEqualTo(5);
     }
 
     @Test
@@ -193,7 +198,8 @@ class OrderApiTest extends IntegrationTest {
             .andExpect(jsonPath("$.payment.status").value("cancelled"));
 
         assertThat(gateway.charge(txid(orderId)).orElseThrow().status()).isEqualTo("cancelled");
-        assertThat(stock()).isEqualTo(5);
+        assertThat(onHand()).isEqualTo(5);
+        assertThat(available()).isEqualTo(5);
 
         perform(post("/api/orders/" + orderId + "/cancel"), customer, null)
             .andExpect(status().isConflict())
@@ -210,7 +216,8 @@ class OrderApiTest extends IntegrationTest {
             .andExpect(jsonPath("$.message").value("O pagamento deste pedido já foi confirmado, então ele não pode ser cancelado."));
 
         perform(get("/api/orders/" + orderId), customer, null).andExpect(jsonPath("$.status").value("paid"));
-        assertThat(stock()).isEqualTo(3);
+        assertThat(onHand()).isEqualTo(3);
+        assertThat(available()).isEqualTo(3);
     }
 
     @Test
@@ -225,7 +232,8 @@ class OrderApiTest extends IntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("cancelled"));
         assertThat(gateway.charge(txid(orderId))).isEmpty();
-        assertThat(stock()).isEqualTo(5);
+        assertThat(onHand()).isEqualTo(5);
+        assertThat(available()).isEqualTo(5);
     }
 
     @Test

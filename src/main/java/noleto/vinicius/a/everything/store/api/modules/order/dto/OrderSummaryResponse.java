@@ -32,7 +32,7 @@ public record OrderSummaryResponse(
             order.getFulfillmentMethod(),
             order.getFulfillmentStatus(),
             order.getTotal(),
-            order.getItems().stream().mapToInt(item -> item.getQuantity()).sum(),
+            order.itemCount(),
             order.getItems().stream().map(OrderItemResponse::from).toList(),
             order.getCreatedAt(),
             order.getPaidAt()

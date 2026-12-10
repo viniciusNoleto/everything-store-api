@@ -2,6 +2,7 @@ package noleto.vinicius.a.everything.store.api.modules.payment.commands;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import noleto.vinicius.a.everything.store.api.modules.order.Order;
 import noleto.vinicius.a.everything.store.api.modules.payment.Payment;
 import noleto.vinicius.a.everything.store.api.modules.payment.PaymentStatus;
 import noleto.vinicius.a.everything.store.api.modules.payment.gateway.CreateChargeCommand;
@@ -36,7 +37,7 @@ public class CreatePixCharge {
                 payment.getTxid(),
                 payment.getAmountCents(),
                 payment.getExpiresIn(),
-                "Pedido " + payment.getTxid().substring(payment.getTxid().length() - 8).toUpperCase() + " — Everything Store",
+                "Pedido " + Order.codeOf(payment.getOrder().getId()) + " — Everything Store",
                 payment.getOrder().getId().toString(),
                 payment.getPayerName(),
                 payment.getPayerDocument()

@@ -1,6 +1,7 @@
 package noleto.vinicius.a.everything.store.api.common.exception;
 
 import lombok.extern.slf4j.Slf4j;
+import noleto.vinicius.a.everything.store.api.modules.payment.gateway.PixGatewayException;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -109,6 +110,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleIntegrity(DataIntegrityViolationException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(ErrorResponse.of("Conflito com um registro existente."));
+    }
+
+    /** O PSP não respondeu (o erro já ficou anotado no pagamento): o cliente tenta de novo, o PSP reenvia o webhook. */
+    @ExceptionHandler(PixGatewayException.class)
+    public ResponseEntity<ErrorResponse> handleGateway(PixGatewayException exception) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+            .body(ErrorResponse.of("Não conseguimos falar com o banco agora. Tente de novo em instantes."));
     }
 
     @ExceptionHandler(PessimisticLockingFailureException.class)

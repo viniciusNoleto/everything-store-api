@@ -3,7 +3,6 @@ package noleto.vinicius.a.everything.store.api.modules.auth.commands;
 import noleto.vinicius.a.everything.store.api.modules.auth.AccessTokenRepository;
 import noleto.vinicius.a.everything.store.api.modules.auth.RefreshToken;
 import noleto.vinicius.a.everything.store.api.modules.auth.RefreshTokenRepository;
-import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedToken;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedSession;
 import noleto.vinicius.a.everything.store.api.common.security.Tokens;
 import noleto.vinicius.a.everything.store.api.modules.user.UserRepository;
@@ -32,8 +31,7 @@ public class RefreshSession {
     private final RefreshTokenRepository refreshTokens;
     private final AccessTokenRepository accessTokens;
     private final UserRepository users;
-    private final CreateRefreshToken createRefreshToken;
-    private final CreateAccessToken createAccessToken;
+    private final IssueSession issueSession;
 
     @Transactional
     public Optional<IssuedSession> handle(String token) {
@@ -58,11 +56,6 @@ public class RefreshSession {
 
         existing.revoke();
 
-        return users.findById(existing.getUserId()).map(user -> {
-            IssuedToken refreshToken = createRefreshToken.handle(user.getId(), existing.getFamilyId());
-            IssuedToken accessToken = createAccessToken.handle(user.getId(), existing.getFamilyId());
-
-            return IssuedSession.of(user, accessToken, refreshToken);
-        });
+        return users.findById(existing.getUserId()).map(user -> issueSession.handle(user, existing.getFamilyId()));
     }
 }

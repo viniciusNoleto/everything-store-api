@@ -2,7 +2,6 @@ package noleto.vinicius.a.everything.store.api.common.persistence;
 
 import jakarta.persistence.AttributeConverter;
 
-import java.util.Arrays;
 
 /** Grava o enum pelo slug (coluna VARCHAR). Cada enum declara o seu: `@Convert(converter = X.Converter.class)`. */
 public abstract class SlugEnumConverter<E extends Enum<E> & SlugEnum> implements AttributeConverter<E, String> {
@@ -24,9 +23,7 @@ public abstract class SlugEnumConverter<E extends Enum<E> & SlugEnum> implements
             return null;
         }
 
-        return Arrays.stream(type.getEnumConstants())
-            .filter(value -> value.slug().equals(slug))
-            .findFirst()
+        return SlugEnum.fromSlug(type, slug)
             .orElseThrow(() -> new IllegalStateException("Slug desconhecido para " + type.getSimpleName() + ": " + slug));
     }
 }

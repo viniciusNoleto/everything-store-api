@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /**
  * `attributes`: ID do atributo → ID da opção escolhida, na ordem dos atributos do produto. `images`: a galeria da
- * variante, na ordem de exibição (vazia quando não tem). `description_id`: a descrição longa, buscada à parte em
+ * variante, na ordem de exibição (vazia quando não tem). `stock`: o disponível para venda (físico menos reservas). `description_id`: a descrição longa, buscada à parte em
  * `GET /api/products/{id}/descriptions/{descriptionId}` (null quando a variante não tem).
  */
 public record VariantResponse(
@@ -38,7 +38,7 @@ public record VariantResponse(
             variant.getId(),
             attributes,
             variant.getPrice(),
-            variant.getStock(),
+            variant.getAvailableStock(),
             variant.getImages().stream().map(ImageResponse::from).toList(),
             variant.getDescriptionId()
         );

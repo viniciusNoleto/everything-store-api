@@ -6,7 +6,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.nio.charset.StandardCharsets;
@@ -20,9 +19,6 @@ class PixWebhookApiTest extends IntegrationTest {
 
     @Autowired
     FakePixGateway gateway;
-
-    @Autowired
-    JdbcTemplate jdbc;
 
     String orderId;
     String txid;

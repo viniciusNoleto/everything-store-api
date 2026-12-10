@@ -1,7 +1,6 @@
 package noleto.vinicius.a.everything.store.api.modules.auth.commands;
 
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.ChangePasswordRequest;
-import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedToken;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedSession;
 import noleto.vinicius.a.everything.store.api.common.exception.ApiException;
 import noleto.vinicius.a.everything.store.api.modules.user.User;
@@ -23,8 +22,7 @@ public class ChangePassword {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final SetUserPassword setUserPassword;
-    private final CreateAccessToken createAccessToken;
-    private final CreateRefreshToken createRefreshToken;
+    private final IssueSession issueSession;
 
     @Transactional
     public IssuedSession handle(Long userId, ChangePasswordRequest request) {
@@ -36,9 +34,6 @@ public class ChangePassword {
 
         setUserPassword.handle(user, request.password());
 
-        IssuedToken refreshToken = createRefreshToken.handle(user.getId());
-        IssuedToken accessToken = createAccessToken.handle(user.getId(), refreshToken.familyId());
-
-        return IssuedSession.of(user, accessToken, refreshToken);
+        return issueSession.handle(user);
     }
 }

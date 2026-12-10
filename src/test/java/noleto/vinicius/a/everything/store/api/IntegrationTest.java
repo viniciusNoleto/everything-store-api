@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Base dos testes de API: sobe a aplicação inteira contra o Postgres de testes (`make test` aponta
  * DB_DATABASE para o banco _testing) e limpa as tabelas antes de cada teste.
  */
-@SpringBootTest(properties = {"app.seed.admin.email=", "app.pix.reconcile-enabled=false", "app.pix.webhook-secret=" + IntegrationTest.WEBHOOK_SECRET})
+@SpringBootTest(properties = {"app.seed.admin.email=", "app.pix.reconcile-enabled=false", "app.inventory.expire-enabled=false", "app.pix.webhook-secret=" + IntegrationTest.WEBHOOK_SECRET})
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {
 
@@ -33,7 +34,7 @@ public abstract class IntegrationTest {
     protected MockMvc mvc;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    protected JdbcTemplate jdbc;
 
     @Autowired
     private CreateAdminUser createAdminUser;
@@ -84,6 +85,22 @@ public abstract class IntegrationTest {
             .andReturn().getResponse().getContentAsString();
 
         return com.jayway.jsonpath.JsonPath.read(json, "$.variants[0].id");
+    }
+
+    /** Estoque físico da variante (a coluna `stock`): só baixa quando o pagamento é confirmado. */
+    protected int onHandStock(String variantId) {
+        return jdbc.queryForObject("select stock from product_variants where id = ?::uuid", Integer.class, variantId);
+    }
+
+    /** Estoque disponível como a loja vê (`GET /api/products/{id}`): o físico menos as reservas ativas no prazo. */
+    protected int availableStock(String variantId) throws Exception {
+        String productId = jdbc.queryForObject("select product_id::text from product_variants where id = ?::uuid", String.class, variantId);
+        String json = perform(get("/api/products/" + productId), null, null)
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+
+        java.util.List<Integer> stock = com.jayway.jsonpath.JsonPath.read(json, "$.variants[?(@.id == '" + variantId + "')].stock");
+        return stock.getFirst();
     }
 
     protected String adminToken() throws Exception {

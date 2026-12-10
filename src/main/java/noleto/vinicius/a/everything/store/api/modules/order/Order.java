@@ -32,8 +32,9 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pedido de um cliente. Nasce `awaiting_payment` com o estoque já reservado; o PSP decide o resto (pago, expirado,
- * cancelado) e só {@code ApplyChargeStatus} e {@code CancelOrder} mudam o status.
+ * Pedido de um cliente. Nasce `awaiting_payment` com o estoque reservado ({@code StockReservations}); o PSP decide o
+ * resto (pago, expirado, cancelado) e só {@code ApplyChargeStatus} e {@code CancelOrder} mudam o status, sempre por
+ * {@link OrderStock}.
  */
 @Entity
 @Table(name = "orders")
@@ -120,8 +121,18 @@ public class Order {
 
     /** Código curto para a tela e o atendimento ("A1B2C3D4"): o fim do UUID, que é a parte aleatória do v7. */
     public String code() {
-        String hex = id.toString().replace("-", "");
+        return codeOf(id);
+    }
+
+    /** {@link #code()} só pelo ID (serve com o pedido ainda não carregado, um proxy LAZY). */
+    public static String codeOf(UUID orderId) {
+        String hex = orderId.toString().replace("-", "");
         return hex.substring(hex.length() - 8).toUpperCase(Locale.ROOT);
+    }
+
+    /** Soma das quantidades dos itens. */
+    public int itemCount() {
+        return items.stream().mapToInt(OrderItem::getQuantity).sum();
     }
 
     public boolean isAwaitingPayment() {
@@ -135,7 +146,7 @@ public class Order {
         fulfillmentStatus = FulfillmentStatus.PREPARING;
     }
 
-    /** Encerrado sem pagamento (`cancelled` ou `expired`). Quem chama devolve o estoque. */
+    /** Encerrado sem pagamento (`cancelled` ou `expired`). Quem chama libera a reserva. */
     public void close(OrderStatus closedStatus, Instant at) {
         if (closedStatus != OrderStatus.CANCELLED && closedStatus != OrderStatus.EXPIRED) {
             throw new IllegalArgumentException("Status de encerramento inválido: " + closedStatus);

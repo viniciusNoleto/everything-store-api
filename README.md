@@ -33,6 +33,7 @@ favorite/  Favorite, AddFavorite, RemoveFavorite, ListFavorites, ListFavoritePro
 cart/      CartItem, AddCartItem, UpdateCartItem, RemoveCartItem, GetCart
 fulfillment/ PickupPoint, ListFulfillmentOptions (retirada na loja; entrega em casa desligada por flag)
 order/     Order, OrderItem (foto do item na compra), PlaceOrder, Checkout, RetryOrderPayment, CancelOrder, GetOrder, ListOrders
+inventory/ StockReservation, StockReservations (reservar, baixar, liberar), ExpireStockReservations
 payment/   Payment, PixGateway (HTTP para o PSP), CreatePixCharge, ApplyChargeStatus, SyncPayment, ReconcilePayments, HandlePixWebhook
 common/    erros, autenticação (interceptor + @Authenticated/@AdminOnly/@CurrentUser), paginação
 ```
@@ -169,16 +170,16 @@ O PSP é o [mocked-payment-gateway](../mocked-payment-gateway) (`PIX_GATEWAY_BAS
 `PIX_GATEWAY_API_KEY`, segredo do webhook em `PIX_WEBHOOK_SECRET`). Valores em centavos no PSP, em reais aqui.
 
 - **Checkout em duas fases.** `PlaceOrder` (uma transação) trava as variantes (`FOR UPDATE`, sempre na mesma ordem),
-  confere e baixa o estoque, grava o pedido com a foto dos itens e o pagamento `creating`, e esvazia o carrinho. Só
-  depois, fora da transação, `CreatePixCharge` chama o PSP: se ele falhar, o pedido existe, com o estoque reservado,
-  e o cliente pode gerar o Pix de novo (`POST /api/orders/{id}/payment`).
+  confere o disponível, grava o pedido com a foto dos itens e o pagamento `creating`, **reserva** o estoque (ver
+  [Estoque](#estoque-e-reserva)) e esvazia o carrinho. Só depois, fora da transação, `CreatePixCharge` chama o PSP: se
+  ele falhar, o pedido existe, com o estoque reservado, e o cliente pode gerar o Pix de novo (`POST /api/orders/{id}/payment`).
 - **Idempotência.** O txid é o UUID do pedido sem hífens (o mesmo pedido nunca gera duas cobranças); a criação vai
   com `Idempotency-Key`, e um 409 do PSP vira uma consulta da cobrança que já existe.
 - **O PSP é a fonte da verdade.** O webhook só avisa: a API confere a assinatura (`X-Webhook-Signature`, HMAC de
   `t.corpo`, até 5 min; ou `X-Webhook-Token`), ignora o evento repetido (`payment_webhook_events`) e busca a cobrança
   no PSP (`GET /api/charges/{txid}`). `ApplyChargeStatus` trava o pagamento e só anda para a frente: pago → pedido
-  pago e separação começando; vencido ou cancelado → estoque de volta. Valor pago diferente do cobrado é logado e
-  não confirma o pedido.
+  pago, reserva baixada do estoque físico e separação começando; vencido ou cancelado → reserva liberada. Valor pago
+  diferente do cobrado é logado e não confirma o pedido.
 - **Webhook perdido.** `ReconcilePayments` confere os pagamentos pendentes de tempos em tempos
   (`PIX_RECONCILE_INTERVAL_MS`), e a leitura do pedido também confere se a última conferência for antiga.
 - **Cancelar.** Primeiro no PSP; se ele disser que o Pix já foi pago, o pedido é atualizado como pago e a resposta é 409.
@@ -188,3 +189,32 @@ webhook (a reconciliação pega), com webhooks repetidos ou atrasados; vencer; c
 lento ou falhando uma parte das chamadas (o pedido fica `creating` e o Pix é gerado de novo); webhook por token e
 com o corpo mínimo.
 
+## Estoque e reserva
+
+`product_variants.stock` é o **estoque físico** (on hand). O que a loja mostra e vende é o **disponível**: o físico
+menos as **reservas** (`stock_reservations`) ativas e ainda no prazo. É ele que sai em `stock` (produto, carrinho) e
+em `total_stock`/`in_stock` (vitrine, favoritos), e é ele que o admin define no `POST`/`PUT` de variante (o físico
+fica o valor enviado mais o que está reservado naquele momento).
+
+| Momento | Reserva | Físico | Disponível |
+|---|---|---|---|
+| Checkout (`POST /api/orders`) | `active`, até o Pix vencer + `INVENTORY_RESERVATION_GRACE_SECONDS` | igual | − quantidade |
+| Pagamento confirmado pelo PSP | `committed` | − quantidade | igual |
+| Pedido cancelado | `released` | igual | + quantidade |
+| Pix vencido (PSP) ou prazo da reserva passou | `expired` | igual | + quantidade |
+
+- **Concorrência.** Reservar e baixar travam as variantes (`SELECT ... FOR UPDATE`, na ordem do ID: carrinhos com os
+  mesmos itens em ordens diferentes não entram em deadlock) e só então leem físico e reservas, num segundo comando:
+  no `READ COMMITTED`, o próprio `SELECT ... FOR UPDATE` que esperou a trava ainda enxergaria as reservas de antes
+  da espera e venderia a mesma unidade duas vezes. O pedido, o pagamento, a reserva e o carrinho vazio entram na
+  mesma transação: falhou qualquer passo, nada fica.
+- **Abandono.** A reserva vencida para de contar na hora, sem depender de job: as unidades voltam ao disponível
+  mesmo que o pedido ainda esteja `awaiting_payment`. `ExpireStockReservations` (a cada `INVENTORY_EXPIRE_INTERVAL_MS`)
+  só marca o status `expired`, com `FOR UPDATE SKIP LOCKED` para não disputar com um pagamento em andamento.
+- **Pagamento atrasado.** Se o PSP confirma depois do prazo da reserva, a baixa só acontece se as unidades ainda
+  estão livres. Se outro cliente já as reservou, o pedido fica `expired`, o pagamento `paid` com
+  `last_error = paid_without_stock` (log `payment.paid_without_stock`) para o estorno manual: nunca vende além do físico.
+- **Pix criado depois.** Quando o PSP estava fora no checkout e a cobrança sai mais tarde, a reserva é estendida
+  até o novo vencimento dela (mais a folga).
+- Testes: `StockReservationApiTest` (cada transição) e `StockConcurrencyTest` (dezenas de clientes ao mesmo tempo
+  sobre as mesmas unidades, clique duplo, webhooks fora de ordem, varredura disputando com pagamentos).

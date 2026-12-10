@@ -2,6 +2,7 @@ package noleto.vinicius.a.everything.store.api.modules.payment.commands;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import noleto.vinicius.a.everything.store.api.modules.inventory.StockReservations;
 import noleto.vinicius.a.everything.store.api.modules.order.Order;
 import noleto.vinicius.a.everything.store.api.modules.order.OrderStatus;
 import noleto.vinicius.a.everything.store.api.modules.order.OrderStock;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.function.Predicate;
 
 /**
  * Aplica o que o PSP diz da cobrança (a fonte da verdade) ao pagamento e ao pedido, com a linha do pagamento travada.
@@ -26,6 +28,7 @@ public class ApplyChargeStatus {
 
     private final PaymentRepository payments;
     private final OrderStock orderStock;
+    private final StockReservations stockReservations;
 
     /** `false` se a cobrança não é de nenhum pedido da loja. */
     @Transactional
@@ -44,6 +47,7 @@ public class ApplyChargeStatus {
             case "pending" -> {
                 if (payment.getStatus() == PaymentStatus.CREATING) {
                     payment.markPending(charge.qrCode(), charge.expiresAt());
+                    stockReservations.extend(order.getId(), payment.getExpiresAt());
                 }
             }
             case "paid" -> applyPaid(payment, order, charge);
@@ -53,6 +57,22 @@ public class ApplyChargeStatus {
         }
 
         payment.synced(now, payment.getLastError());
+        return true;
+    }
+
+    /**
+     * Encerra sem a palavra do PSP, porque a cobrança não existe lá (a criação falhou): pagamento, pedido e reserva de
+     * estoque, com a linha travada. Só se o pagamento travado ainda passa em `when`. `true` se encerrou.
+     */
+    @Transactional
+    public boolean closeLocally(String txid, Predicate<Payment> when, PaymentStatus paymentStatus, OrderStatus orderStatus, String error) {
+        Payment payment = payments.lockByTxid(txid).filter(when).orElse(null);
+        if (payment == null) {
+            return false;
+        }
+        Instant now = Instant.now();
+        close(payment, payment.getOrder(), paymentStatus, orderStatus, now);
+        payment.synced(now, error);
         return true;
     }
 
@@ -71,7 +91,7 @@ public class ApplyChargeStatus {
         Instant paidAt = charge.paidAt() == null ? Instant.now() : charge.paidAt();
 
         if (!payment.isOpen()) {
-            // Encerrado aqui (expirado/cancelado) mas pago no PSP: o estoque já voltou. Registra para o estorno manual.
+            // Encerrado aqui (expirado/cancelado) mas pago no PSP: a reserva já foi liberada. Registra para o estorno manual.
             log.error("payment.paid_after_close txid={} local_status={}", payment.getTxid(), payment.getStatus().slug());
             payment.markPaid(paidAt, charge.e2eId(), charge.qrCode());
             payment.synced(Instant.now(), "paid_after_close");
@@ -79,7 +99,15 @@ public class ApplyChargeStatus {
         }
 
         payment.markPaid(paidAt, charge.e2eId(), charge.qrCode());
-        order.markPaid(paidAt);
+
+        if (!orderStock.payAndCommit(order, paidAt)) {
+            // A reserva venceu antes do pagamento e outro cliente levou as unidades: não vende o que não tem.
+            log.error("payment.paid_without_stock txid={} order={}", payment.getTxid(), order.getId());
+            payment.synced(Instant.now(), "paid_without_stock");
+            orderStock.closeAndRelease(order, OrderStatus.EXPIRED, Instant.now());
+            return;
+        }
+
         log.info("payment.paid txid={} order={}", payment.getTxid(), order.getId());
     }
 
@@ -89,7 +117,7 @@ public class ApplyChargeStatus {
         }
 
         payment.close(paymentStatus);
-        orderStock.closeAndRestock(order, orderStatus, now);
+        orderStock.closeAndRelease(order, orderStatus, now);
         log.info("payment.closed txid={} status={}", payment.getTxid(), paymentStatus.slug());
     }
 }

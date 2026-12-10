@@ -32,13 +32,12 @@ public class AddProductVariant {
 
         Map<UUID, UUID> chosen = VariantAttributes.validateIds(product.getAttributes(), request.attributes());
 
-        boolean duplicated = product.getVariants().stream().anyMatch(variant -> variant.getAttributes().equals(chosen));
 
-        if (duplicated) {
+        if (product.hasVariantWith(chosen, null)) {
             throw ApiException.conflict("O produto já tem uma variante com essa combinação de opções.");
         }
 
-        ProductVariant variant = new ProductVariant(chosen, request.price(), request.stock(), CreateProduct.imageUrls(request.images()));
+        ProductVariant variant = new ProductVariant(chosen, request.price(), request.stock(), request.images());
         product.addVariant(variant);
         products.flush();
 

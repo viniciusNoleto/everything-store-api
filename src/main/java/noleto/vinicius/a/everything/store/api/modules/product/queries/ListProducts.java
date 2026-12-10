@@ -4,7 +4,6 @@ import noleto.vinicius.a.everything.store.api.common.web.PageResponse;
 import noleto.vinicius.a.everything.store.api.modules.product.ProductRepository;
 import noleto.vinicius.a.everything.store.api.modules.product.dto.ProductSummaryResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,10 +20,7 @@ public class ListProducts {
 
     @Transactional(readOnly = true)
     public PageResponse<ProductSummaryResponse> handle(String search, int page, int size) {
-        int safePage = Math.max(page, 1) - 1;
-        int safeSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
-
-        return PageResponse.from(products.findSummaries(pattern(search), PageRequest.of(safePage, safeSize)));
+        return PageResponse.from(products.findSummaries(pattern(search), PageResponse.request(page, size, MAX_PAGE_SIZE)));
     }
 
     private static String pattern(String search) {

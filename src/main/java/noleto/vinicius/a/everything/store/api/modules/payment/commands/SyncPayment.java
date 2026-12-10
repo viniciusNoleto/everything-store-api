@@ -3,7 +3,6 @@ package noleto.vinicius.a.everything.store.api.modules.payment.commands;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import noleto.vinicius.a.everything.store.api.modules.order.OrderStatus;
-import noleto.vinicius.a.everything.store.api.modules.order.OrderStock;
 import noleto.vinicius.a.everything.store.api.modules.payment.Payment;
 import noleto.vinicius.a.everything.store.api.modules.payment.PaymentRepository;
 import noleto.vinicius.a.everything.store.api.modules.payment.PaymentStatus;
@@ -12,7 +11,6 @@ import noleto.vinicius.a.everything.store.api.modules.payment.gateway.GatewayCha
 import noleto.vinicius.a.everything.store.api.modules.payment.gateway.PixGateway;
 import noleto.vinicius.a.everything.store.api.modules.payment.gateway.PixGatewayException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -22,7 +20,7 @@ import java.util.Optional;
  * Concilia um pagamento em aberto com o PSP: consulta a cobrança (`GET /api/charges/:txid`) e aplica o status. Cobre
  * o webhook perdido, atrasado ou que nunca chegou. Para um pagamento `creating` (a criação falhou ou a resposta se
  * perdeu): se a cobrança existe, aplica; se não existe, tenta criar de novo enquanto o prazo não venceu e, depois dele,
- * encerra o pedido (com o estoque de volta).
+ * encerra o pedido (liberando a reserva de estoque).
  */
 @Slf4j
 @Component
@@ -37,9 +35,7 @@ public class SyncPayment {
     private final ApplyChargeStatus applyChargeStatus;
     private final CreatePixCharge createPixCharge;
     private final RecordGatewayFailure recordGatewayFailure;
-    private final OrderStock orderStock;
     private final PixProperties properties;
-    private final TransactionTemplate transaction;
 
     /** Só consulta se a última consulta tem mais de `sync-after-seconds` (a tela do pedido chama a cada poucos segundos). */
     public void ifStale(String txid) {
@@ -94,15 +90,14 @@ public class SyncPayment {
         createPixCharge.handle(payment);
     }
 
-    /** A cobrança nunca foi criada e o prazo do Pix já passou: o pedido expira e o estoque volta. */
+    /** A cobrança nunca foi criada e o prazo do Pix já passou: o pedido expira e a reserva é liberada. */
     private void giveUp(String txid) {
-        transaction.executeWithoutResult(status -> payments.lockByTxid(txid)
-            .filter(payment -> payment.getStatus() == PaymentStatus.CREATING)
-            .ifPresent(payment -> {
-                payment.close(PaymentStatus.EXPIRED);
-                payment.synced(Instant.now(), "charge_never_created");
-                orderStock.closeAndRestock(payment.getOrder(), OrderStatus.EXPIRED, Instant.now());
-                log.warn("payment.given_up txid={}", txid);
-            }));
+        boolean closed = applyChargeStatus.closeLocally(
+            txid, payment -> payment.getStatus() == PaymentStatus.CREATING,
+            PaymentStatus.EXPIRED, OrderStatus.EXPIRED, "charge_never_created"
+        );
+        if (closed) {
+            log.warn("payment.given_up txid={}", txid);
+        }
     }
 }

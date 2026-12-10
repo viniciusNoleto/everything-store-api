@@ -31,7 +31,7 @@ public record OrderResponse(
             order.code(),
             order.getStatus(),
             order.getItems().stream().map(OrderItemResponse::from).toList(),
-            order.getItems().stream().mapToInt(item -> item.getQuantity()).sum(),
+            order.itemCount(),
             order.getSubtotal(),
             order.getShippingPrice(),
             order.getTotal(),

@@ -53,7 +53,7 @@ app:
     base-url: ${PIX_GATEWAY_BASE_URL:}
     api-key: ${PIX_GATEWAY_API_KEY:}
     webhook-secret: ${PIX_WEBHOOK_SECRET:}
-    # Validade do Pix em segundos: o estoque fica reservado esse tempo.
+    # Validade do Pix em segundos: o estoque fica reservado esse tempo (mais a folga de app.inventory).
     charge-expires-in-seconds: ${PIX_CHARGE_EXPIRES_IN_SECONDS:900}
     timeout-ms: ${PIX_GATEWAY_TIMEOUT_MS:5000}
     # Diferença máxima entre o `t` da assinatura do webhook e o relógio da API (contra replay).
@@ -63,6 +63,12 @@ app:
     reconcile-interval-ms: ${PIX_RECONCILE_INTERVAL_MS:30000}
     # Idade mínima da última consulta para perguntar de novo ao PSP (conciliação e página do pedido).
     sync-after-seconds: ${PIX_SYNC_AFTER_SECONDS:10}
+  inventory:
+    # O checkout reserva o estoque até o Pix vencer, mais esta folga para o veredito do PSP chegar; depois as unidades
+    # voltam ao disponível sozinhas. A varredura só marca as reservas vencidas como expired.
+    reservation-grace-seconds: ${INVENTORY_RESERVATION_GRACE_SECONDS:60}
+    expire-enabled: ${INVENTORY_EXPIRE_ENABLED:true}
+    expire-interval-ms: ${INVENTORY_EXPIRE_INTERVAL_MS:30000}
   seed:
     # Conta admin criada na subida quando as três variáveis estão definidas (idempotente).
     admin:

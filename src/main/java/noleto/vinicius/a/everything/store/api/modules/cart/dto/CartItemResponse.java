@@ -35,8 +35,8 @@ public record CartItemResponse(
             VariantDescription.imageUrl(variant),
             variant.getPrice(),
             item.getQuantity(),
-            variant.getStock(),
-            variant.getStock() >= item.getQuantity(),
+            variant.getAvailableStock(),
+            variant.getAvailableStock() >= item.getQuantity(),
             variant.getPrice().multiply(BigDecimal.valueOf(item.getQuantity()))
         );
     }

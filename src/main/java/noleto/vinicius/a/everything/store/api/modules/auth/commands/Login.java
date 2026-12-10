@@ -1,6 +1,5 @@
 package noleto.vinicius.a.everything.store.api.modules.auth.commands;
 
-import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedToken;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.LoginRequest;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedSession;
 import noleto.vinicius.a.everything.store.api.common.exception.ApiException;
@@ -24,27 +23,24 @@ public class Login {
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
-    private final CreateAccessToken createAccessToken;
-    private final CreateRefreshToken createRefreshToken;
+    private final IssueSession issueSession;
     /** Hash descartável para gastar o mesmo BCrypt quando o e-mail não existe (calculado uma vez). */
     private final String dummyHash;
 
     public Login(
         UserRepository users,
         PasswordEncoder passwordEncoder,
-        CreateAccessToken createAccessToken,
-        CreateRefreshToken createRefreshToken
+        IssueSession issueSession
     ) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
-        this.createAccessToken = createAccessToken;
-        this.createRefreshToken = createRefreshToken;
+        this.issueSession = issueSession;
         this.dummyHash = passwordEncoder.encode(Tokens.generate());
     }
 
     @Transactional
     public IssuedSession handle(LoginRequest request) {
-        Optional<User> found = users.findByEmail(request.email().trim());
+        Optional<User> found = users.findByEmail(User.normalizeEmail(request.email()));
 
         if (found.isEmpty()) {
             // Mesmo custo do caminho com conta: um BCrypt contra um hash descartável.
@@ -58,10 +54,7 @@ public class Login {
             throw invalidCredentials();
         }
 
-        IssuedToken refreshToken = createRefreshToken.handle(user.getId());
-        IssuedToken accessToken = createAccessToken.handle(user.getId(), refreshToken.familyId());
-
-        return IssuedSession.of(user, accessToken, refreshToken);
+        return issueSession.handle(user);
     }
 
     private static ApiException invalidCredentials() {

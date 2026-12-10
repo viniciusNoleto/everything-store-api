@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Item da vitrine: faixa de preço, estoque somado das variantes e a capa (primeira imagem da primeira variante que
+ * Item da vitrine: faixa de preço, estoque disponível somado das variantes e a capa (primeira imagem da primeira variante que
  * tem imagem; null quando nenhuma tem).
  */
 public record ProductSummaryResponse(

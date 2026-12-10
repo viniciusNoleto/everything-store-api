@@ -1,6 +1,5 @@
 package noleto.vinicius.a.everything.store.api.modules.auth.commands;
 
-import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedToken;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.RegisterRequest;
 import noleto.vinicius.a.everything.store.api.modules.auth.dto.IssuedSession;
 import noleto.vinicius.a.everything.store.api.common.exception.ApiException;
@@ -25,12 +24,11 @@ public class Register {
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
-    private final CreateAccessToken createAccessToken;
-    private final CreateRefreshToken createRefreshToken;
+    private final IssueSession issueSession;
 
     @Transactional
     public IssuedSession handle(RegisterRequest request) {
-        String email = request.email().trim().toLowerCase();
+        String email = User.normalizeEmail(request.email());
 
         if (users.existsByEmail(email)) {
             throw ApiException.conflict("E-mail já cadastrado.");
@@ -38,9 +36,6 @@ public class Register {
 
         User user = users.saveAndFlush(new User(request.name().trim(), email, passwordEncoder.encode(request.password())));
 
-        IssuedToken refreshToken = createRefreshToken.handle(user.getId());
-        IssuedToken accessToken = createAccessToken.handle(user.getId(), refreshToken.familyId());
-
-        return IssuedSession.of(user, accessToken, refreshToken);
+        return issueSession.handle(user);
     }
 }

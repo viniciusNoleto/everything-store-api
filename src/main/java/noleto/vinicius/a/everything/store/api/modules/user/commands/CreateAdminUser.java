@@ -22,7 +22,7 @@ public class CreateAdminUser {
 
     @Transactional
     public void handle(String name, String email, String password) {
-        String normalized = email.trim().toLowerCase();
+        String normalized = User.normalizeEmail(email);
         var existing = users.findByEmail(normalized);
 
         if (existing.isPresent()) {

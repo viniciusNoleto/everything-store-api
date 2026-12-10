@@ -19,6 +19,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.annotations.UuidGenerator;
 
@@ -32,7 +33,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Uma combinação comprável de um produto (ex.: Camiseta Azul M), com preço e estoque próprios.
+ * Uma combinação comprável de um produto (ex.: Camiseta Azul M), com preço e estoque próprios. `stock` é o físico;
+ * o que a loja mostra e vende é `availableStock`, o físico menos as reservas dos checkouts em aberto.
  */
 @Entity
 @Table(name = "product_variants")
@@ -68,8 +70,15 @@ public class ProductVariant {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
+    @Setter(AccessLevel.NONE)
     @Column(nullable = false)
     private int stock;
+
+    /** Lido na carga, sem trava: serve para a vitrine e o carrinho. Quem vende confere com a linha travada (StockReservations). */
+    @Setter(AccessLevel.NONE)
+    @Formula("greatest(stock - coalesce((select sum(r.quantity) from stock_reservations r"
+        + " where r.variant_id = id and r.status = 'active' and r.expires_at > now()), 0), 0)")
+    private int availableStock;
 
     /** {@link ProductDescription} do mesmo produto (a FK composta garante); null = sem descrição. */
     @Column(name = "description_id")
@@ -87,7 +96,8 @@ public class ProductVariant {
         this.attributes.putAll(attributes);
         setPrice(price);
         this.stock = stock;
-        replaceImages(imageUrls);
+        this.availableStock = stock;
+        replaceImages(imageUrls == null ? List.of() : imageUrls);
     }
 
     /** Troca a galeria inteira pelas URLs, nessa ordem (a unicidade da posição é conferida só no commit). */
@@ -102,6 +112,12 @@ public class ProductVariant {
     public void replaceAttributes(Map<UUID, UUID> attributes) {
         this.attributes.keySet().retainAll(attributes.keySet());
         this.attributes.putAll(attributes);
+    }
+
+    /** O admin define o que está à venda; o físico fica isso mais o que os checkouts em aberto reservaram agora. */
+    public void changeAvailableStock(int available, int reserved) {
+        this.stock = available + reserved;
+        this.availableStock = available;
     }
 
     /** Sempre com 2 casas, como a coluna: a resposta da escrita bate com a da leitura (59.90, não 59.9). */

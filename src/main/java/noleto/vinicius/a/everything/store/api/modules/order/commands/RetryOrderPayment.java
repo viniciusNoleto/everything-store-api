@@ -7,8 +7,6 @@ import noleto.vinicius.a.everything.store.api.modules.order.queries.GetOrder;
 import noleto.vinicius.a.everything.store.api.modules.payment.PaymentRepository;
 import noleto.vinicius.a.everything.store.api.modules.payment.PaymentStatus;
 import noleto.vinicius.a.everything.store.api.modules.payment.commands.SyncPayment;
-import noleto.vinicius.a.everything.store.api.modules.payment.gateway.PixGatewayException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -20,8 +18,6 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class RetryOrderPayment {
-
-    public static final String GATEWAY_DOWN = "Não conseguimos falar com o banco agora. Tente de novo em instantes.";
 
     private final OrderRepository orders;
     private final PaymentRepository payments;
@@ -36,10 +32,6 @@ public class RetryOrderPayment {
             return;
         }
 
-        try {
-            syncPayment.handle(payment.getTxid());
-        } catch (PixGatewayException exception) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, GATEWAY_DOWN);
-        }
+        syncPayment.handle(payment.getTxid());
     }
 }

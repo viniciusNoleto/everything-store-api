@@ -14,6 +14,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.util.Locale;
 
 @Entity
 @Table(name = "users")
@@ -59,6 +60,11 @@ public class User {
         this.name = name;
         this.email = email;
         this.password = passwordHash;
+    }
+
+    /** E-mail como é gravado e buscado: sem espaços nas pontas, em minúsculas (independente do locale da JVM). */
+    public static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     /** Ponto único de promoção a admin, usado só pela semente. */

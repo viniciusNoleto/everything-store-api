@@ -19,6 +19,7 @@ import org.hibernate.annotations.UuidGenerator;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -74,6 +75,13 @@ public class Product {
     public void addVariant(ProductVariant variant) {
         variant.setProduct(this);
         variants.add(variant);
+    }
+
+    /** Outra variante (que não `exceptId`, null = nenhuma) já escolhe essa combinação de opções? */
+    public boolean hasVariantWith(Map<UUID, UUID> attributes, UUID exceptId) {
+        return variants.stream()
+            .filter(variant -> exceptId == null || !exceptId.equals(variant.getId()))
+            .anyMatch(variant -> variant.getAttributes().equals(attributes));
     }
 
     public void removeVariant(ProductVariant variant) {

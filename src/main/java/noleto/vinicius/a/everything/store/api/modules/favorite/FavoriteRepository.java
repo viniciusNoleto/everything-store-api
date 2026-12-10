@@ -34,12 +34,12 @@ public interface FavoriteRepository extends JpaRepository<Favorite, FavoriteId> 
             select new noleto.vinicius.a.everything.store.api.modules.product.dto.ProductSummaryResponse(
                 p.id, p.name,
                 (select i.url from ProductVariantImage i join i.variant iv where iv.product = p order by iv.id, i.position limit 1),
-                min(v.price), max(v.price), coalesce(sum(v.stock), 0), count(v)
+                min(v.price), max(v.price), coalesce(sum(v.availableStock), 0), count(v)
             )
             from Favorite f join Product p on p.id = f.id.productId left join p.variants v
             where f.id.userId = :userId
             group by p.id, p.name, f.createdAt
-            order by case when coalesce(sum(v.stock), 0) > 0 then 0 else 1 end, f.createdAt desc, p.id desc
+            order by case when coalesce(sum(v.availableStock), 0) > 0 then 0 else 1 end, f.createdAt desc, p.id desc
             """,
         countQuery = "select count(f) from Favorite f where f.id.userId = :userId"
     )
